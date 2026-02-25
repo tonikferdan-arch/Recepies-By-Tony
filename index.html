@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Antonín Gastronomy</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/supabase.min.js"></script>
+<style>
+:root{
+  --primary:#f8c8dc;
+  --secondary:#ffe4ef;
+  --accent:#ff8fb1;
+  --text:#333;
+  --card:#ffffffcc;
+}
+body{margin:0;font-family:'Poppins',sans-serif;background:linear-gradient(135deg,#ffe4ef,#f8c8dc);}
+header{padding:25px;text-align:center;font-size:28px;font-weight:700;background:rgba(255,255,255,0.5);backdrop-filter:blur(8px);}
+.controls{max-width:1100px;margin:20px auto;display:flex;gap:15px;flex-wrap:wrap;justify-content:center;}
+select, button,input,textarea{padding:10px 15px;border:none;border-radius:25px;font-size:14px;}
+button{background:var(--accent);color:white;cursor:pointer;}
+.grid{max-width:1100px;margin:20px auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;}
+.card{background:var(--card);padding:20px;border-radius:20px;backdrop-filter:blur(10px);box-shadow:0 8px 20px rgba(0,0,0,0.08);transition:0.3s;}
+.card:hover{transform:translateY(-5px);}
+.card img,.card video{width:100%;border-radius:15px;margin-bottom:10px;}
+.tag{font-size:12px;background:var(--secondary);padding:5px 10px;border-radius:15px;display:inline-block;margin:3px 3px 3px 0;}
+.admin{display:none;max-width:600px;margin:30px auto;background:white;padding:20px;border-radius:20px;box-shadow:0 8px 25px rgba(0,0,0,0.1);}
+</style>
+</head>
+<body>
+<header>🍽 Antonín Gastronomy</header>
+<div class="controls">
+<button onclick="login()">Admin</button>
+<select id="mainFilter">
+<option value="">Všechny hlavní kategorie</option>
+<option>Homecook</option>
+<option>Michelin</option>
+<option>Fine Dining Level</option>
+<option>Molekulární gastronomie</option>
+</select>
+<select id="subFilter">
+<option value="">Všechny styly</option>
+<option>Maso</option>
+<option>Zelenina</option>
+<option>Pečení</option>
+<option>Dezerty</option>
+<option>Ryby</option>
+<option>Veganské</option>
+</select>
+<button onclick="filterRecipes()">Filtrovat</button>
+</div>
+
+<div class="grid" id="recipes"></div>
+
+<div class="admin" id="adminPanel">
+<h2>Přidat recept</h2>
+<input id="title" placeholder="Název receptu">
+<textarea id="ingredients" placeholder="Ingredience"></textarea>
+<textarea id="steps" placeholder="Postup"></textarea>
+<select id="mainCategory">
+<option>Homecook</option>
+<option>Michelin</option>
+<option>Fine Dining Level</option>
+<option>Molekulární gastronomie</option>
+</select>
+<select id="subCategory">
+<option>Maso</option>
+<option>Zelenina</option>
+<option>Pečení</option>
+<option>Dezerty</option>
+<option>Ryby</option>
+<option>Veganské</option>
+</select>
+<label>Fotka:</label>
+<input type="file" id="imageUpload" accept="image/*">
+<label>Video:</label>
+<input type="file" id="videoUpload" accept="video/*">
+<button onclick="addRecipe()">Uložit</button>
+</div>
+
+<script>
+// ---- SUPABASE INIT ----
+const supabaseUrl = 'https://mefrpjiloafgjtbbbczx.supabase.co';
+const supabaseKey = 'sb_publishable_9VCl4y9MSchah_CslRLneQ_h_J2Amre';
+const supabase = Supabase.createClient(supabaseUrl, supabaseKey);
+
+// ---- ADMIN LOGIN ----
+const ADMIN_PASSWORD="antonin";
+function login(){
+  let pass=prompt("Zadej heslo:");
+  if(pass===ADMIN_PASSWORD){
+    document.getElementById("adminPanel").style.display="block";
+  }
+}
+
+// ---- ADD RECIPE ----
+async function addRecipe(){
+  let title = document.getElementById('title').value;
+  let ingredients = document.getElementById('ingredients').value;
+  let steps = document.getElementById('steps').value;
+  let main = document.getElementById('mainCategory').value;
+  let sub = document.getElementById('subCategory').value;
+  let imageFile = document.getElementById('imageUpload').files[0];
+  let videoFile = document.getElementById('videoUpload').files[0];
+
+  let imageUrl = null;
+  let videoUrl = null;
+
+  if(imageFile){
+    const { data, error } = await supabase.storage.from('media').upload(`images/${Date.now()}_${imageFile.name}`, imageFile);
+    if(!error) imageUrl = supabase.storage.from('media').getPublicUrl(data.path).publicUrl;
+  }
+  if(videoFile){
+    const { data, error } = await supabase.storage.from('media').upload(`videos/${Date.now()}_${videoFile.name}`, videoFile);
+    if(!error) videoUrl = supabase.storage.from('media').getPublicUrl(data.path).publicUrl;
+  }
+
+  await supabase.from('recipes').insert([{title, ingredients, steps, main_category:main, sub_category:sub, image_url:imageUrl, video_url:videoUrl}]);
+  loadRecipes();
+}
+
+// ---- LOAD & FILTER ----
+async function loadRecipes(){
+  let { data: recipes } = await supabase.from('recipes').select('*');
+  const mainFilter = document.getElementById('mainFilter').value;
+  const subFilter = document.getElementById('subFilter').value;
+
+  if(mainFilter) recipes = recipes.filter(r => r.main_category===mainFilter);
+  if(subFilter) recipes = recipes.filter(r => r.sub_category===subFilter);
+
+  let container = document.getElementById('recipes');
+  container.innerHTML="";
+  recipes.forEach(r=>{
+    container.innerHTML+=`
+      <div class="card">
+        ${r.image_url ? `<img src="${r.image_url}">` : ""}
+        ${r.video_url ? `<video controls src="${r.video_url}"></video>` : ""}
+        <h3>${r.title}</h3>
+        <div class="tag">${r.main_category}</div>
+        <div class="tag">${r.sub_category}</div>
+        <h4>Ingredience</h4><p>${r.ingredients.replace(/\n/g,"<br>")}</p>
+        <h4>Postup</h4><p>${r.steps.replace(/\n/g,"<br>")}</p>
+      </div>
+    `;
+  });
+}
+
+async function filterRecipes(){ loadRecipes(); }
+
+loadRecipes();
+</script>
+</body>
+</html>
